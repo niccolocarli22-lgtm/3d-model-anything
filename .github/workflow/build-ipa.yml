@@ -1,0 +1,39 @@
+# Compila l'app iPhone "3D Model Anything" senza firma e la mette a disposizione come file .ipa.
+# Va messo nella TUA copia (fork) del repository, in: .github/workflows/build-ipa.yml
+# Poi: scheda Actions -> "Build IPA (unsigned)" -> Run workflow. A fine giro il file e' in fondo alla pagina, sotto Artifacts.
+name: Build IPA (unsigned)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode in uso
+        run: xcodebuild -version
+      - name: XcodeGen
+        run: brew install xcodegen
+      - name: Genera il progetto
+        working-directory: apps/house-capture
+        run: xcodegen generate
+      - name: Compila per iPhone, senza firma
+        working-directory: apps/house-capture
+        run: |
+          xcodebuild -project HouseCapture.xcodeproj -scheme HouseCapture -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Impacchetta il .ipa
+        working-directory: apps/house-capture
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          test -n "$APP"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry 3d-model-anything-unsigned.ipa Payload)
+          ls -lh out/*.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 3d-model-anything-unsigned
+          path: apps/house-capture/out/3d-model-anything-unsigned.ipa
