@@ -11,8 +11,15 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Xcode in uso
-        run: xcodebuild -version
+      - name: Sceglie l'Xcode piu' recente della macchina
+        run: |
+          ls -d /Applications/Xcode*.app
+          NEW=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          echo "Uso $NEW"
+          sudo xcode-select -s "$NEW/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+          echo "::notice::Xcode $(xcodebuild -version | tr '\n' ' ') - installati: $(ls -d /Applications/Xcode_*.app | tr '\n' ' ')"
       - name: XcodeGen
         run: brew install xcodegen
       - name: Genera il progetto
@@ -21,9 +28,17 @@ jobs:
       - name: Compila per iPhone, senza firma
         working-directory: apps/house-capture
         run: |
+          set +e
           xcodebuild -project HouseCapture.xcodeproj -scheme HouseCapture -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1
+          RC=$?
+          tail -60 build.log
+          if [ $RC -ne 0 ]; then
+            echo '----- ERRORI -----'
+            grep -E 'error:|error ' build.log | sort -u | head -9 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          fi
       - name: Impacchetta il .ipa
         working-directory: apps/house-capture
         run: |
